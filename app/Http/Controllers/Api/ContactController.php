@@ -12,44 +12,50 @@ class ContactController extends Controller
 
     /**
      * POST /contacts - submit a contact message.
-     * Authenticated: linked vie user_id, unlimited submissions.
-     * Guest: single submission enforced via session_token + ip_address.
-     * 
-     * @param  Request      $request user request contact
+     *
+     * Signed-in users are linked by user_id and only limited by the route throttle.
+     * Visitors without an account may send hotel.contact.max_messages messages per
+     * hotel.contact.window_minutes, counted by IP address or email address.
      */
-    public function store(Request $request)
-    {   
+    public function store(Request $request): JsonResponse
+    {
         $data = $request->validate([
             'name' => 'required|string|max:120',
             'email' => 'required|email',
             'subject' => 'nullable|string|max:191',
-            'message' => 'required|string'
+            'message' => 'required|string|max:5000',
         ]);
 
         $user = auth('sanctum')->user();
 
         if ($user) {
             $data['user_id'] = $user->id;
-            $data['email'] = $data['email'] ?? $user->email;
         } else {
-            // Guest - enforce single contact per session/IP
-            $ipAddress = $request->ip();
-            $userAgent = $request->userAgent();
+            $ip = $request->ip();
+            $max = max(1, (int) config('hotel.contact.max_messages', 3));
+            $window = max(1, (int) config('hotel.contact.window_minutes', 60));
 
-            // Fingerprint: IP + User-Agent hash for guest tracking
-            $fingerprint = hash('sha256', $ipAddress . '|' . $userAgent);
+            $recent = Contact::whereNull('user_id')
+                ->where('created_at', '>=', now()->subMinutes($window))
+                ->where(fn ($q) => $q->where('ip_address', $ip)->orWhere('email', $data['email']))
+                ->orderBy('created_at')
+                ->get(['created_at']);
 
-            $alreadyContacted = Contact::whereNull('user_id')
-                ->where('session_token', $fingerprint)->exists();
-            
-            if($alreadyContacted) {
+            if ($recent->count() >= $max) {
+                // A slot frees up when the oldest counted message leaves the window.
+                $freesAt = $recent[$recent->count() - $max]->created_at->copy()->addMinutes($window);
+                $retryAfter = max(1, (int) ceil(now()->diffInSeconds($freesAt)));
+
                 return response()->json([
-                    'message' => 'You have already submited a contact request. Please create an account for further communication.',
-                ], 429);
+                    'message' => 'You have sent several messages recently. Please try again in '
+                        . (int) ceil($retryAfter / 60) . ' minute(s).',
+                    'code' => 'contact_limit',
+                    'retry_after' => $retryAfter,
+                ], 429)->header('Retry-After', (string) $retryAfter);
             }
 
-            $data['session_token'] = $fingerprint;
-            $data['ip_address'] = $ipAddress;
+            $data['ip_address'] = $ip;
+            $data['session_token'] = hash('sha256', $ip . '|' . $request->userAgent());
         }
 
         return response()->json(Contact::create($data), 201);

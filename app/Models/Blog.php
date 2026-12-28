@@ -37,9 +37,24 @@ class Blog extends Model
     {
         static::creating(function ($blog) {
             if (empty($blog->slug)) {
-                $blog->slug = Str::slug($blog->title);
+                $blog->slug = static::uniqueSlug($blog->title);
             }
         });
+    }
+
+    /**
+     * Slug from the title, suffixed -2, -3, ... until it is free.
+     */
+    public static function uniqueSlug(string $title): string
+    {
+        $base = Str::slug($title) ?: 'post';
+        $slug = $base;
+
+        for ($i = 2; static::where('slug', $slug)->exists(); $i++) {
+            $slug = "{$base}-{$i}";
+        }
+
+        return $slug;
     }
 
     /**

@@ -155,7 +155,7 @@ Route::middleware('auth:sanctum')->group(function () {
         });
 
         // Content moderation
-        Route::get('/blogs', [BlogController::class, 'adminIndex'])->middleware('permission:blog.edit-any');
+        Route::get('/blogs', [BlogController::class, 'adminIndex'])->middleware('permission:blog.edit-any|blog.edit-own');
 
         Route::middleware('permission:faq.manage')->group(function () {
             Route::get('/faqs', [FAQController::class, 'adminIndex']);

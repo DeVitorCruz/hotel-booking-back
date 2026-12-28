@@ -42,4 +42,10 @@ return [
 
     // Where the guest "manage booking" link points (Angular app)
     'frontend_url' => env('FRONTEND_URL', 'http://localhost:4200'),
+
+    // Contact form: visitors without an account may send this many messages per window
+    'contact' => [
+        'max_messages' => (int) env('HOTEL_CONTACT_MAX_MESSAGES', 3),
+        'window_minutes' => (int) env('HOTEL_CONTACT_WINDOW_MINUTES', 60),
+    ],
 ];
