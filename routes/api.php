@@ -85,10 +85,14 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/my/bookings', [BookingController::class, 'mine']);
 
-    // Blog authoring (editor+, checked in controller)
-    Route::post('/blogs', [BlogController::class, 'store']);
-    Route::patch('/blogs/{blog}', [BlogController::class, 'update']);
-    Route::delete('/blogs/{blog}', [BlogController::class, 'destroy']);
+    // Blog authoring. The route checks the base permission; the controller also
+    // checks ownership (edit-own/delete-own) and blog.publish for status=published.
+    Route::post('/blogs', [BlogController::class, 'store'])
+        ->middleware('permission:blog.create');
+    Route::patch('/blogs/{blog}', [BlogController::class, 'update'])
+        ->middleware('permission:blog.edit-any|blog.edit-own');
+    Route::delete('/blogs/{blog}', [BlogController::class, 'destroy'])
+        ->middleware('permission:blog.delete-any|blog.delete-own');
 
     // --------- Staff back office ----------------------------
     Route::middleware('staff')->prefix('admin')->group(function () {
